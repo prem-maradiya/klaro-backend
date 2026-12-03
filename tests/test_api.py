@@ -267,3 +267,36 @@ def test_list_limit_is_bounded(client):
     assert client.get("/expenses?limit=0").status_code == 422
     assert client.get("/expenses?skip=-1").status_code == 422
     assert client.get("/expenses?limit=1000").status_code == 200
+
+
+# --- Categorizer matching rules (regressions from a real SMS history) ---
+
+from app.categorizer import match_brand, match_keyword  # noqa: E402
+
+
+def _cat(name):
+    return match_brand(name) or match_keyword(name)
+
+
+@pytest.mark.parametrize("name", [
+    "Hrishikesh Vijay Gai", "VISHAL SAMPAT KA", "SRM SERVICE",
+    "MASTER PRUTHVIRAJ VI", "Sanjay Service Sta", "Smart Pune TNP8",
+    "Kolhapur Misc", "Business Hub", "YADAV SUMIT BAPU",
+])
+def test_categorizer_no_substring_false_positives(name):
+    # Short brands ("vi", "ola", "mart", "bus") used to match inside words,
+    # filing people and service shops under Bills/Grocery/Transport.
+    assert _cat(name) is None
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("Vi Prepaid", "Bills"), ("Ola Cabs", "Transport"), ("MYJIO", "Bills"),
+    ("EatClub", "Food"), ("McD", "Food"), ("ETERNAL LIMITED", "Food"),
+    ("MERIDIAN ICE CREAM", "Food"), ("POPULAR ICECREAM PAR", "Food"),
+    ("mankar dosa", "Food"), ("SHANTAI CATERERS", "Food"),
+    ("Hardcastle Restauran", "Food"), ("SHREE GANPATI TRAD", "Grocery"),
+    ("SHREE GANPATI TRADER", "Grocery"), ("Air Fiber Payment 5G", "Bills"),
+    ("MIT ADT XEROX AND ST", "Shopping"), ("ONEWORDSTORE", "Grocery"),
+])
+def test_categorizer_catches_real_merchants(name, expected):
+    assert _cat(name) == expected
