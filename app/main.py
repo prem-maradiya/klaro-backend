@@ -88,6 +88,13 @@ def _ensure_schema() -> None:
             "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS budget_review "
             "BOOLEAN NOT NULL DEFAULT FALSE"
         ))
+        # Every list/summary/recurring query filters by user and a date range
+        # or orders by date; with only the user_id index Postgres fetched all of
+        # a user's rows and sorted them.
+        conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_expenses_user_date "
+            "ON expenses (user_id, date)"
+        ))
 
 
 @asynccontextmanager
@@ -602,6 +609,10 @@ _CADENCE_BANDS = [
     ("Yearly", 365, 350, 385),
 ]
 
+# Yearly period x2 (alive window) + 7 days slack + one more year for the
+# earlier charge + margin.
+RECURRING_LOOKBACK_DAYS = 365 * 2 + 7 + 365 + 30
+
 _MONTHLY_FACTOR = {
     "Weekly": 30 / 7,
     "Fortnightly": 30 / 14,
@@ -706,11 +717,18 @@ def recurring(
     """Detected recurring payments (subscriptions, EMIs, regular bills) with the
     next due date predicted for each — soonest first, plus the monthly-equivalent
     total they add up to."""
+    # Only the window detection can use. The longest cadence is yearly: a
+    # charge counts as alive for two cycles (+7 days, see _detect_recurring)
+    # and needs the charge a year before it, so ~3 years back gives exactly the
+    # same result as the whole history — without loading every row a
+    # long-time user has ever had on each open of "Upcoming payments".
+    since = datetime.now(APP_TZ) - timedelta(days=RECURRING_LOOKBACK_DAYS)
     rows = db.scalars(
         select(models.Expense)
         .where(
             models.Expense.user_id == user_id,
             models.Expense.direction == "debit",
+            models.Expense.date >= since,
         )
         .order_by(models.Expense.date.asc())
     ).all()

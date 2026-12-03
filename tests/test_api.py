@@ -310,3 +310,29 @@ def test_categorizer_trailing_keywords_still_match(name, expected):
     # The truncation guard is for short BRANDS only; a shop name that really
     # ends in a keyword must still be recognised.
     assert _cat(name) == expected
+
+
+def test_recurring_yearly_still_detected_inside_window(client):
+    # The longest cadence must survive the lookback window: a yearly plan
+    # charged ~13 and ~1 months ago is still upcoming.
+    now = datetime.now()
+    for days_ago in (395, 30):
+        client.post("/expenses", json=_expense(
+            merchant="Domain Renewal Co", amount=999.0, category="Bills",
+            raw_sms=f"domain renewal {days_ago}",
+            date=(now - timedelta(days=days_ago)).isoformat()))
+    names = [r["merchant"] for r in client.get("/recurring").json()["recurring"]]
+    assert "Domain Renewal Co" in names
+
+
+def test_recurring_ignores_history_beyond_window(client):
+    # Charges older than the window can't make anything "upcoming" (they'd be
+    # dead anyway), so they aren't loaded.
+    now = datetime.now()
+    for days_ago in (1700, 1670, 1640):
+        client.post("/expenses", json=_expense(
+            merchant="Old Gym Plan", amount=500.0, category="Health",
+            raw_sms=f"old gym {days_ago}",
+            date=(now - timedelta(days=days_ago)).isoformat()))
+    names = [r["merchant"] for r in client.get("/recurring").json()["recurring"]]
+    assert "Old Gym Plan" not in names
