@@ -300,3 +300,13 @@ def test_categorizer_no_substring_false_positives(name):
 ])
 def test_categorizer_catches_real_merchants(name, expected):
     assert _cat(name) == expected
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("SOUTH SPICE CAFE", "Food"), ("ALL IS VEG", "Food"),
+    ("FITNESS EMPIRE", "Health"), ("HEALTH CORNER P", "Health"),
+])
+def test_categorizer_trailing_keywords_still_match(name, expected):
+    # The truncation guard is for short BRANDS only; a shop name that really
+    # ends in a keyword must still be recognised.
+    assert _cat(name) == expected

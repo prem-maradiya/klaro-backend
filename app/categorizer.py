@@ -91,8 +91,9 @@ KEYWORD_RULES = [
     (("mart", "supermart", "store", "stores", "grocery", "kirana", "supermarket",
       "provision", "general stores", "bazaar", "bazar", "vegetables",
       "vegetable", "fruits", "trader", "traders", "trading"), "Grocery"),
-    (("pharma", "medical", "medicals", "clinic", "hospital", "chemist", "drug",
-      "diagnostic", "pathology", "lab", "dental", "care"), "Health"),
+    (("pharma", "medical", "medicals", "medico", "clinic", "hospital",
+      "chemist", "drug", "diagnostic", "pathology", "lab", "dental", "care",
+      "health", "fitness", "gym"), "Health"),
     (("petrol", "fuel", "filling", "petroleum", "gas station"), "Fuel"),
     (("travels", "tours", "transport", "cab", "taxi", "auto", "parking",
       "toll", "metro", "railway", "bus"), "Transport"),
@@ -118,7 +119,7 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", (text or "").lower())
 
 
-def _matches(fragment: str, words: list[str], norm: str) -> bool:
+def _matches(fragment: str, words: list[str], norm: str, brand: bool = False) -> bool:
     """Does a brand fragment / keyword occur in this merchant name?
 
     Multi-word keywords ("ice cream") match with or without the space. Short
@@ -129,10 +130,10 @@ def _matches(fragment: str, words: list[str], norm: str) -> bool:
         return False
     if " " in fragment.strip() or len(frag) > _SHORT:
         return frag in norm
-    # The last word of a long name may be a bank truncation ("MASTER
-    # PRUTHVIRAJ VI" is "...VIJAY", not Vi the telco), so it can't carry a
-    # short match on its own.
-    candidates = words[:-1] if len(words) >= 3 else words
+    # For short BRANDS, the last word of a long name may be a bank truncation
+    # ("MASTER PRUTHVIRAJ VI" is "...VIJAY", not Vi the telco). Keywords are
+    # exempt: a trailing "CAFE" or "VEG" is how shop names really end.
+    candidates = words[:-1] if brand and len(words) >= 3 else words
     return any(w == frag or w == frag + "s" for w in candidates)
 
 
@@ -159,7 +160,7 @@ def match_brand(merchant: str) -> str | None:
     if norm in BRAND_DB:
         return BRAND_DB[norm]
     for fragment, category in BRAND_DB.items():
-        if _matches(fragment, words, norm):
+        if _matches(fragment, words, norm, brand=True):
             return category
     return None
 
