@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -16,7 +16,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy import case, delete, func, select, text
 from sqlalchemy.orm import Session
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import models, schemas
 from .database import Base, engine, get_db
@@ -183,8 +183,10 @@ async def create_expense(
 @app.get("/expenses", response_model=list[schemas.ExpenseOut])
 def list_expenses(
     response: Response,
-    skip: int = 0,
-    limit: int = 200,
+    # Bounded so one request can't ask for millions of rows. Clients page with
+    # skip + the X-Total-Count header; nothing legitimate needs more than 1000.
+    skip: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=1000),
     unlabeled_only: bool = False,
     month: str | None = None,
     db: Session = Depends(get_db),
@@ -747,7 +749,7 @@ def recurring(
 
 
 class DismissIn(BaseModel):
-    merchant: str
+    merchant: str = Field(min_length=1, max_length=255)
 
 
 @app.post("/recurring/dismiss")

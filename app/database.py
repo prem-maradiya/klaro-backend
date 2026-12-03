@@ -21,11 +21,12 @@ engine = create_engine(
     DATABASE_URL,
     echo=False,
     pool_pre_ping=True,
-    # Handle bursts: the app POSTs many expenses at once on import, and each
-    # request can hold a connection while the AI fallback runs. Cloud free
-    # tiers cap connections (Neon free ~100 via pooler) — size down via env.
-    pool_size=int(os.getenv("DB_POOL_SIZE", "25")),
-    max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "50")),
+    # Small by default because production is serverless: every Vercel instance
+    # gets its own pool, so 25+50 per instance could exhaust the Supabase
+    # pooler's connection cap under a burst. A long-running server (local dev,
+    # a VM) can raise these via env if it ever needs more concurrency.
+    pool_size=int(os.getenv("DB_POOL_SIZE", "2")),
+    max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "3")),
     pool_timeout=30,
     pool_recycle=300,
 )

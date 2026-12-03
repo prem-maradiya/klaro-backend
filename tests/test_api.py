@@ -248,3 +248,22 @@ def test_budgets_and_dismissals_are_per_user(client, client_b):
     client.post("/recurring/dismiss", json={"merchant": "Netflix"})
     assert client.get("/recurring").json()["dismissed"] == ["Netflix"]
     assert client_b.get("/recurring").json()["dismissed"] == []
+
+
+# --- Input caps (oversized values must be a clean 422, never a DB-level 500) ---
+
+def test_oversized_merchant_rejected(client):
+    r = client.post("/expenses", json=_expense(merchant="x" * 256))
+    assert r.status_code == 422
+
+
+def test_oversized_raw_sms_rejected(client):
+    r = client.post("/expenses", json=_expense(raw_sms="y" * 2001))
+    assert r.status_code == 422
+
+
+def test_list_limit_is_bounded(client):
+    assert client.get("/expenses?limit=1001").status_code == 422
+    assert client.get("/expenses?limit=0").status_code == 422
+    assert client.get("/expenses?skip=-1").status_code == 422
+    assert client.get("/expenses?limit=1000").status_code == 200
